@@ -54,11 +54,7 @@ export const PLAN_LIMITS = {
 
 export const WALLET_MIN_WITHDRAWAL = 5
 
-export const AI_MODELS = [
-  { id: 'akasha-sonnet', name: 'AKASHA Sonnet', badge: 'LIVE', color: '#00d4ff' },
-  { id: 'akasha-opus', name: 'AKASHA Opus', badge: 'PRO', color: '#a855f7' },
-  { id: 'akasha-haiku', name: 'AKASHA Haiku', badge: 'FAST', color: '#10b981' },
-] as const
+export { AI_MODELS } from '../../src/lib/constants'
 
 export const XP_TITLES = [
   { min: 1, max: 10, title: 'Explorateur' },

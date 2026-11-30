@@ -38,8 +38,14 @@ type Outcome = 'completed' | 'cancelled' | 'timeout' | 'failed'
 
 export async function POST(req: NextRequest) {
   try {
+    const authorization = req.headers.get('authorization')
+    const bearer = authorization?.match(/^Bearer +([^\s,]+)$/i)
+    if (authorization !== null && !bearer) {
+      return NextResponse.json({ error: CHAT_ERRORS.unauthorized }, { status: 401 })
+    }
     const supabase = await createServerSupabaseClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    // Supabase Auth verifies the native token. Web requests use the existing cookie session.
+    const { data: { user } } = await supabase.auth.getUser(bearer?.[1])
     if (!user) return NextResponse.json({ error: CHAT_ERRORS.unauthorized }, { status: 401 })
 
     const { success } = await ratelimitCreative.limit(user.id)

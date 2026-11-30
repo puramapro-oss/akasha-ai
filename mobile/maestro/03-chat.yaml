@@ -3,7 +3,8 @@ name: Chat Flow
 ---
 - launchApp
 - tapOn: "Chat"
-- assertVisible: "Comment puis-je t'aider"
+- assertVisible:
+    id: "chat-input"
 - tapOn:
     id: "chat-input"
 - inputText: "Bonjour AKASHA"
@@ -11,9 +12,16 @@ name: Chat Flow
     id: "send-btn"
 - waitForAnimationToEnd
 - assertVisible: "Bonjour AKASHA"
-- takeScreenshot: "chat-message-sent"
+- extendedWaitUntil:
+    visible:
+      id: "chat-assistant-complete"
+    timeout: 125000
+- takeScreenshot: "chat-reponse-complete"
 # Model switcher
-- tapOn: "LIVE"
-- tapOn: "PRO"
-- tapOn: "FAST"
+- tapOn:
+    id: "model-akasha-sonnet"
+- tapOn:
+    id: "model-akasha-opus"
+- tapOn:
+    id: "model-akasha-haiku"
 - takeScreenshot: "chat-model-switch"

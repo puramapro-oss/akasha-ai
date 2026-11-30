@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import { sendMobileChat } from '../../../../mobile/lib/chat'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'user-a', email: 'a@example.com' } as { id: string; email: string } | null,
+  getUser: vi.fn(),
   limit: vi.fn(async () => ({ success: true })),
   stream: vi.fn(),
   calls: [] as { table: string; op: string; payload?: unknown; filters: [string, unknown][] }[],
@@ -11,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/supabase-server', () => ({
-  createServerSupabaseClient: async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } }),
+  createServerSupabaseClient: async () => ({ auth: { getUser: mocks.getUser } }),
 }))
 vi.mock('@/lib/rate-limit', () => ({ ratelimitCreative: { limit: mocks.limit } }))
 vi.mock('@/lib/constants', async (importOriginal) => ({
@@ -92,6 +95,8 @@ function chunks(texts: string[], options: { failAfter?: number; hang?: boolean }
 
 beforeEach(() => {
   mocks.user = { id: 'user-a', email: 'a@example.com' }
+  mocks.getUser.mockReset().mockImplementation(async () => ({ data: { user: mocks.user } }))
+  mocks.stream.mockReset()
   mocks.calls.length = 0
   mocks.limit.mockResolvedValue({ success: true })
   mocks.handlers = {
@@ -199,5 +204,93 @@ describe('POST /api/chat — parcours conversation', () => {
     const res = await POST(request({ messages: [{ role: 'user', content: 'Salut' }] }))
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ error: CHAT_ERRORS.server })
+  })
+})
+
+describe('mobile → chat → Supabase Auth', () => {
+  const messages = [{ role: 'user' as const, content: 'Salut' }]
+  const sessionToken = 'synthetic-mobile-token'
+
+  function authFixture() {
+    // The real SDK sends this credential to the simulated Supabase /auth/v1/user endpoint.
+    const authFetch = vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+      expect(new URL(String(url)).pathname).toBe('/auth/v1/user')
+      const valid = new Headers(options?.headers).get('authorization') === `Bearer ${sessionToken}`
+      return Response.json(valid ? { id: 'user-a', aud: 'authenticated', email: 'a@example.com' } : { message: 'invalid session' }, { status: valid ? 200 : 401 })
+    })
+    const client = createClient('https://auth.example.invalid', 'synthetic-anon-key', {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: authFetch },
+    })
+    mocks.getUser.mockImplementation(token => client.auth.getUser(token))
+    return authFetch
+  }
+
+  it('uses the verified native user and completes two turns of the same conversation', async () => {
+    const auth = authFixture()
+    mocks.stream.mockImplementation(chunks(['Bon', 'jour 🌍']))
+    let conversationId: string | undefined
+    let answer = ''
+    const transport: Parameters<typeof sendMobileChat>[1] = async (url, init) => {
+      expect(init.credentials).toBe('omit')
+      expect(init.redirect).toBe('error')
+      expect(JSON.parse(init.body)).not.toHaveProperty('userId')
+      return POST(new NextRequest(url, init))
+    }
+    const request = {
+      appUrl: 'https://akasha.example.invalid', accessToken: sessionToken, model: 'akasha-sonnet', messages,
+      signal: new AbortController().signal,
+      onEvent: (event: { text?: string; conversationId?: string }) => {
+        if (event.conversationId) conversationId = event.conversationId
+        if (event.text) answer += event.text
+      },
+    }
+    await sendMobileChat(request, transport)
+    expect(conversationId).toBe(CONV)
+    expect(answer).toBe('Bonjour 🌍')
+    const history = [...messages, { role: 'assistant' as const, content: answer }, { role: 'user' as const, content: 'Et ensuite ?' }]
+    await sendMobileChat({ ...request, conversationId, messages: history }, transport)
+    expect(mocks.stream.mock.calls[1][0]).toEqual(history)
+    expect(inserts('conversations')).toHaveLength(1)
+    expect(inserts('conversations')[0]).toMatchObject({ user_id: 'user-a' })
+    expect(auth).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects an invalid bearer despite a supplied userId and a valid web cookie', async () => {
+    const auth = authFixture()
+    const res = await POST(new NextRequest('https://akasha.example.invalid/api/chat', {
+      method: 'POST', headers: { authorization: 'Bearer invalid', cookie: 'fixture=valid-web-identity' },
+      body: JSON.stringify({ userId: 'user-a', messages }),
+    }))
+    expect(res.status).toBe(401)
+    expect(auth).toHaveBeenCalledOnce()
+    expect(mocks.getUser).toHaveBeenCalledExactlyOnceWith('invalid')
+    expect(mocks.calls).toEqual([])
+  })
+
+  it.each(['Basic invalid', 'Bearer a,b', 'Bearer a b', ''])('rejects malformed explicit authorization %j before asking for a user', async header => {
+    const res = await POST(new NextRequest('http://localhost/api/chat', {
+      method: 'POST', headers: { authorization: header }, body: JSON.stringify({ messages }),
+    }))
+    expect(res.status).toBe(401)
+    expect(mocks.getUser).not.toHaveBeenCalled()
+  })
+
+  it('retains the web cookie authentication path when there is no header', async () => {
+    mocks.stream.mockImplementation(chunks(['OK']))
+    const response = await POST(request({ messages }))
+    expect(mocks.getUser).toHaveBeenCalledExactlyOnceWith(undefined)
+    expect(await readSse(response)).toContainEqual({ text: 'OK' })
+  })
+
+  it('preserves partial text, reports a server stream error and never resends', async () => {
+    authFixture()
+    mocks.stream.mockImplementation(chunks(['Avant la coupure', 'fin'], { failAfter: 1 }))
+    let partial = ''
+    const send = sendMobileChat({ appUrl: 'https://akasha.example.invalid', accessToken: sessionToken, model: 'akasha-sonnet', messages,
+      signal: new AbortController().signal, onEvent: event => { partial += event.text ?? '' },
+    }, (url, init) => POST(new NextRequest(url, init)))
+    await expect(send).rejects.toThrow(CHAT_ERRORS.upstream)
+    expect(partial).toBe('Avant la coupure')
+    expect(mocks.stream).toHaveBeenCalledOnce()
   })
 })
