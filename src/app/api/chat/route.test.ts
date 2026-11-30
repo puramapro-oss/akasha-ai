@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { sendMobileChat } from '../../../../mobile/lib/chat'
+import { sendMobileChat } from '@/lib/mobile-chat'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'user-a', email: 'a@example.com' } as { id: string; email: string } | null,
