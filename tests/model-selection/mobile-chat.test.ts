@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { sendMobileChat } from '../../mobile/lib/chat'
+import { sendMobileChat } from '../../src/lib/mobile-chat'
 
 const input = () => ({ appUrl: 'https://akasha.example.invalid', accessToken: 'synthetic-token', model: 'akasha-sonnet',
   messages: [{ role: 'user' as const, content: 'Bonjour' }], signal: new AbortController().signal, onEvent: vi.fn() })

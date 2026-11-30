@@ -1,4 +1,4 @@
-import { ChatStreamError, readChatStream, type ChatStreamEvent } from '../../src/lib/chat-stream'
+import { ChatStreamError, readChatStream, type ChatStreamEvent } from './chat-stream'
 
 export { ChatStreamError }
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
