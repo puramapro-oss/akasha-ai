@@ -2,117 +2,55 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { createServiceClient } from '@/lib/supabase'
 import { SUPER_ADMIN_EMAIL } from '@/lib/constants'
+import { FLUX_MODEL_ID, resolveImageModel } from '@/lib/studio-image-models'
+import { setTimeout as delay } from 'node:timers/promises'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
 
+const ASPECT_RATIOS = new Map([
+  ['1024x1024', '1:1'], ['1792x1024', '16:9'], ['1024x1792', '9:16'],
+])
+
 interface ReplicatePrediction {
   id: string
-  status: 'starting' | 'processing' | 'succeeded' | 'failed' | 'canceled'
-  output?: string[] | null
-  error?: string | null
-  urls?: { get: string }
+  status: string
+  model: string
+  version?: string
+  output?: string | string[] | null
 }
 
-async function generateWithFlux(prompt: string): Promise<string> {
-  // R3 chaos : sans timeout sur cet appel, un hang empêchait le fallback vers
-  // Pollinations (ligne ~180) de se déclencher dans un délai raisonnable —
-  // fallback non borné, exactement le défaut visé par la campagne fetch-resilience.
-  const createRes = await fetch('https://api.replicate.com/v1/predictions', {
+async function generateWithFlux(prompt: string, token: string, aspectRatio: string, signal: AbortSignal) {
+  const headers = { Authorization: `Bearer ${token}` }
+  const api = 'https://api.replicate.com/v1'
+  const response = await fetch(`${api}/models/${FLUX_MODEL_ID}/predictions`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.REPLICATE_API_TOKEN}`,
-      'Content-Type': 'application/json',
-      Prefer: 'wait=60',
-    },
-    body: JSON.stringify({
-      version: 'black-forest-labs/flux-1.1-pro',
-      input: {
-        prompt,
-        aspect_ratio: '16:9',
-      },
-    }),
-    signal: AbortSignal.timeout(70_000),
+    headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'wait=60', 'Cancel-After': '90s' },
+    body: JSON.stringify({ input: { prompt, aspect_ratio: aspectRatio } }),
+    redirect: 'error',
+    signal,
   })
-
-  if (!createRes.ok) {
-    const errorText = await createRes.text()
-    throw new Error(`Replicate API error: ${createRes.status} — ${errorText}`)
+  if (!response.ok) throw new Error(`Replicate HTTP ${response.status}`)
+  let prediction = (await response.json()) as ReplicatePrediction
+  const predictionId = prediction.id
+  if (typeof predictionId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(predictionId) || prediction.model !== FLUX_MODEL_ID) {
+    throw new Error('Replicate identity mismatch')
   }
-
-  const prediction = (await createRes.json()) as ReplicatePrediction
-
-  // If sync wait succeeded
-  if (prediction.status === 'succeeded' && prediction.output) {
-    const out = Array.isArray(prediction.output) ? prediction.output[0] : prediction.output
-    return out as string
-  }
-
-  // Poll up to 60s
-  const pollUrl = prediction.urls?.get ?? `https://api.replicate.com/v1/predictions/${prediction.id}`
-  const start = Date.now()
-  while (Date.now() - start < 60_000) {
-    await new Promise(r => setTimeout(r, 2000))
-    const pollRes = await fetch(pollUrl, {
-      headers: { Authorization: `Bearer ${process.env.REPLICATE_API_TOKEN}` },
-      signal: AbortSignal.timeout(10_000),
+  while (prediction.status === 'starting' || prediction.status === 'processing') {
+    await delay(2000, undefined, { signal })
+    const poll = await fetch(`${api}/predictions/${encodeURIComponent(predictionId)}`, {
+      headers, redirect: 'error', signal,
     })
-    if (!pollRes.ok) continue
-    const polled = (await pollRes.json()) as ReplicatePrediction
-    if (polled.status === 'succeeded' && polled.output) {
-      const out = Array.isArray(polled.output) ? polled.output[0] : polled.output
-      return out as string
-    }
-    if (polled.status === 'failed' || polled.status === 'canceled') {
-      throw new Error(`FLUX generation ${polled.status}: ${polled.error ?? 'unknown'}`)
-    }
+    if (!poll.ok) throw new Error(`Replicate HTTP ${poll.status}`)
+    prediction = (await poll.json()) as ReplicatePrediction
+    if (prediction.id !== predictionId || prediction.model !== FLUX_MODEL_ID) throw new Error('Replicate identity mismatch')
   }
-  throw new Error('FLUX generation timed out after 60s')
-}
-
-async function generateWithPollinations(prompt: string, size: string): Promise<string> {
-  // Pollinations.ai — generation gratuite, sans cle API, modele Flux par defaut
-  const [w, h] = size.split('x').map(n => parseInt(n, 10) || 1024)
-  const seed = Math.floor(Math.random() * 1_000_000)
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&model=flux&enhance=true&nologo=true&seed=${seed}`
-  // Verifie que l'image existe (Pollinations renvoie un 200 + image binary)
-  const head = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(30_000) })
-  if (!head.ok) throw new Error(`Pollinations error ${head.status}`)
-  return url
-}
-
-async function generateWithDallE(prompt: string, size: string): Promise<string> {
-  const validSizes = ['1024x1024', '1792x1024', '1024x1792']
-  const safeSize = validSizes.includes(size) ? size : '1024x1024'
-
-  const res = await fetch('https://api.openai.com/v1/images/generations', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'dall-e-3',
-      prompt,
-      size: safeSize,
-      n: 1,
-      response_format: 'url',
-    }),
-    signal: AbortSignal.timeout(60_000),
-  })
-
-  if (!res.ok) {
-    const errorText = await res.text()
-    throw new Error(`DALL-E API error: ${res.status} — ${errorText}`)
+  if (prediction.status !== 'succeeded') throw new Error('Replicate prediction incomplete')
+  const output = Array.isArray(prediction.output) ? prediction.output[0] : prediction.output
+  if (typeof output !== 'string' || !URL.canParse(output) || new URL(output).protocol !== 'https:') {
+    throw new Error('Replicate image URL missing')
   }
-
-  interface DallEResponse {
-    data: Array<{ url?: string; b64_json?: string }>
-  }
-  const data = (await res.json()) as DallEResponse
-  const url = data.data?.[0]?.url
-  if (!url) throw new Error('DALL-E returned no image URL')
-  return url
+  return { url: output, provider_model: prediction.model, provider_prediction_id: predictionId, provider_version: prediction.version }
 }
 
 async function incrementUsage(service: ReturnType<typeof createServiceClient>, userId: string): Promise<void> {
@@ -141,18 +79,22 @@ export async function POST(req: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    interface RequestBody {
-      prompt: string
-      model: 'flux' | 'dalle' | 'imagen'
-      size?: string
-      n?: number
-    }
-    const body = (await req.json()) as RequestBody
-    const { prompt, model = 'flux', size = '1024x1024' } = body
-
-    if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
+    const body = await req.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.prompt !== 'string' || !body.prompt.trim()) {
       return NextResponse.json({ error: 'Prompt requis' }, { status: 400 })
     }
+    const prompt = body.prompt.trim()
+    const model = resolveImageModel(body.model)
+    if (!model) return NextResponse.json({ error: 'Modèle image inconnu' }, { status: 400 })
+    if (model.unavailableReason) {
+      return NextResponse.json({ error: model.unavailableReason, model: model.id }, { status: 410 })
+    }
+    const token = process.env.REPLICATE_API_TOKEN?.trim()
+    if (!token) {
+      return NextResponse.json({ error: 'FLUX 1.1 Pro est indisponible sur ce serveur.', model: model.id }, { status: 503 })
+    }
+    const aspectRatio = body.size === undefined ? '16:9' : ASPECT_RATIOS.get(body.size)
+    if (!aspectRatio) return NextResponse.json({ error: 'Format image inconnu' }, { status: 400 })
 
     const service = createServiceClient()
     const { data: profile } = await service
@@ -165,42 +107,28 @@ export async function POST(req: NextRequest) {
     // Quota check
     if (!isSuperAdmin) {
       const today = new Date().toISOString().split('T')[0]
-      const { data: usage } = await service
+      const { data: usage, error: usageError } = await service
         .from('usage_daily')
         .select('image_count')
         .eq('user_id', user.id)
         .eq('date', today)
         .maybeSingle()
+      if (usageError) return NextResponse.json({ error: 'Quota indisponible' }, { status: 503 })
       const used = usage?.image_count ?? 0
       if (used >= 20) {
         return NextResponse.json({ error: 'Quota journalier atteint (20 images/jour)' }, { status: 429 })
       }
     }
 
-    let resultUrl: string
+    let result: Awaited<ReturnType<typeof generateWithFlux>>
     try {
-      if (model === 'flux') {
-        // Try Replicate FLUX first; fallback to Pollinations Flux if Replicate token missing or fails
-        if (process.env.REPLICATE_API_TOKEN) {
-          try {
-            resultUrl = await generateWithFlux(prompt.trim())
-          } catch {
-            resultUrl = await generateWithPollinations(prompt.trim(), size)
-          }
-        } else {
-          resultUrl = await generateWithPollinations(prompt.trim(), size)
-        }
-      } else if (model === 'imagen') {
-        // Imagen via Pollinations (Flux backbone, modele "imagen-like" a haute fidelite)
-        resultUrl = await generateWithPollinations(prompt.trim(), size)
-      } else {
-        resultUrl = await generateWithDallE(prompt.trim(), size)
-      }
-    } catch (apiErr) {
-      const msg = apiErr instanceof Error ? apiErr.message : 'Erreur API'
-      console.error('[generate/image]', msg)
-      return NextResponse.json({ error: 'Service temporairement indisponible, reessaie dans quelques instants' }, { status: 503 })
+      const signal = AbortSignal.any([req.signal, AbortSignal.timeout(100_000)])
+      result = await generateWithFlux(prompt, token, aspectRatio, signal)
+    } catch {
+      return NextResponse.json({ error: 'FLUX 1.1 Pro n’a pas fourni d’image.', model: model.id }, { status: 503 })
     }
+    const { url: resultUrl, ...providerReceipt } = result
+    const provenance = { model: model.id, provider: 'replicate', ...providerReceipt }
 
     // Save generation
     const { data: gen } = await service
@@ -208,10 +136,10 @@ export async function POST(req: NextRequest) {
       .insert({
         user_id: user.id,
         type: 'image',
-        prompt: prompt.trim(),
-        model,
+        prompt,
+        model: model.id,
         result_url: resultUrl,
-        metadata: { size, model },
+        metadata: { ...provenance, aspect_ratio: aspectRatio, requested_size: body.size },
       })
       .select('id')
       .single()
@@ -221,7 +149,7 @@ export async function POST(req: NextRequest) {
       await incrementUsage(service, user.id)
     }
 
-    return NextResponse.json({ url: resultUrl, id: gen?.id ?? '' })
+    return NextResponse.json({ url: resultUrl, id: gen?.id ?? '', ...provenance })
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Server error'
     console.error('[generate/image] unexpected:', msg)

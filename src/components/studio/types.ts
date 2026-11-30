@@ -21,12 +21,6 @@ export const TABS: { id: StudioTab; label: string; icon: React.ElementType }[] =
   { id: 'code', label: 'Code', icon: Code2 },
 ]
 
-export const IMAGE_MODELS = [
-  { id: 'flux', label: 'FLUX Pro', badge: 'LIVE', available: true },
-  { id: 'dalle', label: 'DALL-E 3', badge: 'LIVE', available: true },
-  { id: 'imagen', label: 'Pollinations Flux', badge: 'LIVE', available: true },
-]
-
 export const CODE_LANGUAGES = [
   'JavaScript', 'TypeScript', 'Python', 'Go', 'Rust', 'SQL',
   'Java', 'C++', 'C#', 'PHP', 'Swift', 'Kotlin',

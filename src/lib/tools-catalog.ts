@@ -1,11 +1,12 @@
 import { AI_MODELS } from './constants'
+import { IMAGE_MODELS } from './studio-image-models'
 
 export interface Tool {
   id: string
   name: string
   description: string
   category: 'text' | 'image' | 'video' | 'audio' | 'code' | 'research' | 'automation'
-  badge: 'LIVE' | 'LINK' | 'LOCAL'
+  badge: 'LIVE' | 'LINK' | 'LOCAL' | 'STUDIO' | 'INDISPONIBLE'
   url?: string
   route?: string
   color: string
@@ -32,10 +33,17 @@ export const TOOLS: Tool[] = [
   { id: 'deepseek', name: 'DeepSeek R2', description: 'Reasoning LLM ultra-performant', category: 'text', badge: 'LINK', url: 'https://chat.deepseek.com', color: '#0ea5e9', universe: 'automate', planRequired: 'free' },
   { id: 'grok', name: 'Grok 3', description: 'LLM xAI avec acces temps reel', category: 'text', badge: 'LINK', url: 'https://x.ai', color: '#1d9bf0', universe: 'automate', planRequired: 'free' },
 
-  // LIVE - Image (4)
-  { id: 'flux', name: 'FLUX Pro', description: "Generation d'images photorealistes", category: 'image', badge: 'LIVE', route: '/dashboard/studio?tab=image&model=flux', color: '#a855f7', universe: 'create', planRequired: 'essential' },
-  { id: 'dalle', name: 'DALL-E 3', description: "Generateur d'images OpenAI", category: 'image', badge: 'LIVE', route: '/dashboard/studio?tab=image&model=dalle', color: '#10a37f', universe: 'create', planRequired: 'essential' },
-  { id: 'pollinations', name: 'Pollinations Flux', description: 'Generation rapide haute fidelite', category: 'image', badge: 'LIVE', route: '/dashboard/studio?tab=image&model=imagen', color: '#4285f4', universe: 'create', planRequired: 'free' },
+  ...IMAGE_MODELS.map((model): Tool => ({
+    id: model.id === 'imagen' ? 'pollinations' : model.id,
+    name: model.label,
+    description: model.unavailableReason ?? 'Génération d’images avec Replicate.',
+    category: 'image',
+    badge: model.unavailableReason ? 'INDISPONIBLE' : 'STUDIO',
+    route: `/dashboard/studio?tab=image&model=${model.id}`,
+    color: { flux: '#a855f7', dalle: '#10a37f', imagen: '#4285f4' }[model.id],
+    universe: 'create',
+    planRequired: model.id === 'imagen' ? 'free' : 'essential',
+  })),
   { id: 'ideogram', name: 'Ideogram 3', description: 'Texte dans les images', category: 'image', badge: 'LINK', url: 'https://ideogram.ai', color: '#ec4899', universe: 'create', planRequired: 'free' },
 
   // LIVE - Audio (3)

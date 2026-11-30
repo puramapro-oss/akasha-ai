@@ -11,17 +11,38 @@ import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { useAsyncResource } from '@/hooks/useAsyncResource'
-import { Generation, IMAGE_MODELS } from './types'
+import type { Generation } from './types'
+import { FLUX_MODEL_ID, IMAGE_MODELS, resolveImageModel } from '@/lib/studio-image-models'
 
-export default function ImageTab() {
-  const auth = useAuth()
-  return <ImageTabContent key={auth.user?.id ?? 'signed-out'} userId={auth.user?.id ?? null} />
+interface ImageTabProps {
+  modelId: string | null | undefined
+  fluxConfigured: boolean
+  onSelect: (id: string) => void
 }
-function ImageTabContent({ userId }: { userId: string | null }) {
+
+function historyImageUrl(url: string | null) {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' && parsed.hostname !== 'image.pollinations.ai' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
+export default function ImageTab(props: ImageTabProps) {
+  const auth = useAuth()
+  return <ImageTabContent key={auth.user?.id ?? 'signed-out'} userId={auth.user?.id ?? null} {...props} />
+}
+function ImageTabContent({ userId, modelId, fluxConfigured, onSelect }: ImageTabProps & { userId: string | null }) {
   const [prompt, setPrompt] = useState('')
-  const [model, setModel] = useState<'flux' | 'dalle' | 'imagen'>('flux')
+  const model = resolveImageModel(modelId)
+  const unavailable = model
+    ? model.unavailableReason ?? (fluxConfigured ? null : 'La connexion à Replicate est indisponible.')
+    : 'Ce lien désigne un modèle image inconnu ou ambigu. Choisis un modèle dans la liste.'
   const [loading, setLoading] = useState(false)
-  const [resultUrl, setResultUrl] = useState<string | null>(null)
+  const [result, setResult] = useState<{ url: string; modelId: string } | null>(null)
+  const resultUrl = result && result.modelId === model?.id ? result.url : null
   const [supabase] = useState(createClient)
   const readHistory = useCallback(async (signal: AbortSignal) => {
     const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -37,24 +58,28 @@ function ImageTabContent({ userId }: { userId: string | null }) {
     useAsyncResource(userId, readHistory, [] as Generation[])
 
   const handleGenerate = async () => {
-    if (!isCurrent() || loading) return
+    if (!isCurrent() || loading || !model || unavailable) return
     if (!prompt.trim()) { toast.error('Entre un prompt'); return }
     setLoading(true)
-    setResultUrl(null)
+    setResult(null)
     try {
       const res = await fetch('/api/generate/image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, model }),
+        body: JSON.stringify({ prompt, model: model.id }),
       })
-      const data = (await res.json()) as { url?: string; error?: string }
+      const data = (await res.json()) as { url?: string; model?: string; provider_model?: string; provider?: string; error?: string }
       if (!isCurrent()) return
       if (!res.ok || data.error) {
         toast.error(data.error ?? 'Erreur de generation')
         return
       }
-      setResultUrl(data.url ?? null)
-      toast.success('Image generee !')
+      if (!data.url || data.model !== model.id || data.provider !== 'replicate' || data.provider_model !== FLUX_MODEL_ID) {
+        toast.error("Le fournisseur n’a pas confirmé le modèle et l’image demandés.")
+        return
+      }
+      setResult({ url: data.url, modelId: model.id })
+      toast.success('Image générée !')
       fetchHistory()
     } catch {
       if (!isCurrent()) return
@@ -68,40 +93,40 @@ function ImageTabContent({ userId }: { userId: string | null }) {
     <div className="flex flex-col gap-6">
       {error && <div role="alert">{error.message} <button onClick={() => void fetchHistory()}>Réessayer</button></div>}
       <Card className="p-6">
-        <h2 className="mb-4 text-base font-semibold text-[var(--text-primary)]">Generer une image</h2>
+        <h2 className="mb-4 text-base font-semibold text-[var(--text-primary)]">Générer une image</h2>
 
         {/* Model selector */}
         <div className="mb-4 flex flex-wrap gap-2">
           {IMAGE_MODELS.map(m => (
             <button
               key={m.id}
-              disabled={!m.available}
-              onClick={() => m.available && setModel(m.id as 'flux' | 'dalle' | 'imagen')}
+              type="button"
+              disabled={loading}
+              aria-pressed={m.id === model?.id}
+              onClick={() => onSelect(m.id)}
               className={cn(
                 'flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm transition-all',
-                m.id === model && m.available
+                m.id === model?.id
                   ? 'bg-[var(--cyan)]/20 text-[var(--cyan)] ring-1 ring-[var(--cyan)]/40'
-                  : m.available
+                  : !m.unavailableReason && fluxConfigured
                   ? 'bg-white/5 text-[var(--text-secondary)] hover:bg-white/10'
-                  : 'cursor-not-allowed opacity-40 bg-white/5 text-[var(--text-muted)]'
+                  : 'bg-white/5 text-[var(--text-muted)]'
               )}
             >
               {m.label}
-              <span className={cn('rounded px-1.5 py-0.5 text-xs font-bold',
-                m.badge === 'LIVE' ? 'bg-green-500/20 text-green-400' : 'bg-white/10 text-[var(--text-muted)]'
-              )}>
-                {m.badge}
-              </span>
+              {(m.unavailableReason || !fluxConfigured) && <span className="text-xs">Indisponible</span>}
             </button>
           ))}
         </div>
 
+        {unavailable && <p role="status" className="mb-4 text-sm text-[var(--text-secondary)]">{unavailable}</p>}
+
         {/* Prompt */}
-        <textarea aria-label="Decris l"
+        <textarea aria-label="Description de l’image"
           data-testid="studio-image-prompt"
           value={prompt}
           onChange={e => setPrompt(e.target.value)}
-          placeholder="Decris l'image que tu veux generer... Ex: Un coucher de soleil sur Paris, style aquarelle, coleurs vives"
+          placeholder="Une aquarelle de Paris au coucher du soleil, aux couleurs vives…"
           rows={3}
           className="mb-4 w-full resize-none rounded-xl border border-[var(--border)] bg-white/5 px-4 py-3 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none transition focus:border-[var(--cyan)]/50 focus:ring-1 focus:ring-[var(--cyan)]/20"
         />
@@ -109,13 +134,13 @@ function ImageTabContent({ userId }: { userId: string | null }) {
         <Button
           data-testid="studio-image-generate"
           onClick={handleGenerate}
-          disabled={loading || !prompt.trim()}
+          disabled={loading || !userId || !prompt.trim() || Boolean(unavailable)}
           className="w-full"
         >
           {loading ? (
-            <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Generation en cours...</>
+            <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Génération en cours…</>
           ) : (
-            <><ImageIcon className="mr-2 h-4 w-4" /> Generer l&apos;image</>
+            <><ImageIcon className="mr-2 h-4 w-4" /> Générer l’image</>
           )}
         </Button>
       </Card>
@@ -129,7 +154,7 @@ function ImageTabContent({ userId }: { userId: string | null }) {
       {resultUrl && !loading && (
         <Card className="p-6">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Resultat</h3>
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Image générée avec {model?.label} via Replicate</h3>
             <a
               href={resultUrl}
               download="image-akasha.png"
@@ -137,13 +162,16 @@ function ImageTabContent({ userId }: { userId: string | null }) {
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-[var(--text-secondary)] transition hover:bg-white/20"
             >
-              <Download className="h-3.5 w-3.5" /> Telecharger
+              <Download className="h-3.5 w-3.5" /> Télécharger
             </a>
           </div>
+          <p className="mb-3 text-sm text-[var(--text-secondary)]">
+            Télécharge l’image pour la conserver. Par défaut, Replicate supprime les fichiers après une heure.
+          </p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={resultUrl}
-            alt="Image generee"
+            alt="Image générée"
             className="w-full rounded-xl object-cover"
           />
         </Card>
@@ -164,27 +192,32 @@ function ImageTabContent({ userId }: { userId: string | null }) {
           />
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {history.map(gen => (
-              <div key={gen.id} className="group relative overflow-hidden rounded-xl">
-                {gen.result_url ? (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={gen.result_url}
-                      alt={gen.prompt}
-                      className="aspect-video w-full object-cover transition group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 flex items-end bg-gradient-to-t from-black/60 to-transparent p-2 opacity-0 transition group-hover:opacity-100">
-                      <p className="line-clamp-2 text-xs text-white">{gen.prompt}</p>
+            {history.map(gen => {
+              const url = historyImageUrl(gen.result_url)
+              return (
+                <div key={gen.id} className="group relative overflow-hidden rounded-xl">
+                  {url ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={gen.prompt}
+                        className="aspect-video w-full object-cover transition group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 flex items-end bg-gradient-to-t from-black/60 to-transparent p-2 opacity-0 transition group-hover:opacity-100">
+                        <p className="line-clamp-2 text-xs text-white">{gen.prompt}</p>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex aspect-video flex-col items-center justify-center rounded-xl bg-white/5 p-2">
+                      <ImageIcon className="h-8 w-8 text-[var(--text-muted)]" />
+                      <p className="line-clamp-2 text-sm">{gen.prompt}</p>
+                      <span className="text-xs">Aperçu indisponible</span>
                     </div>
-                  </>
-                ) : (
-                  <div className="flex aspect-video items-center justify-center rounded-xl bg-white/5">
-                    <ImageIcon className="h-8 w-8 text-[var(--text-muted)]" />
-                  </div>
-                )}
-              </div>
-            ))}
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </Card>
