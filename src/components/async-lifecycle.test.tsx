@@ -180,7 +180,8 @@ describe('page resources expose failures and invalidate old actors', () => {
     ['admin', AdminPage], ['agents', AgentsPage], ['api', ApiPage], ['boutique', BoutiquePage],
     ['collab', CollabPage], ['concours', ConcoursPage], ['daily-gift', DailyGiftPage],
     ['gratitude', GratitudePage], ['partage', PartagePage], ['tirage', TiragePage],
-    ['connect-hub', CompteConnectPage], ['image-history', ImageTab],
+    ['connect-hub', CompteConnectPage],
+    ['image-history', () => <ImageTab modelId="flux" fluxConfigured={false} onSelect={vi.fn()} />],
   ] as const)('%s shows an explicit read error and retry', async (name, Page) => {
     fixture.auth.isSuperAdmin = true
     if (name === 'admin') (fixture.auth.profile as { role: string }).role = 'super_admin'

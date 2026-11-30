@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import {
   View,
   Text,
@@ -11,6 +11,10 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { fetch as expoFetch } from 'expo/fetch'
+import { supabase } from '@/lib/supabase'
+import { ChatStreamError, sendMobileChat } from '../../../src/lib/mobile-chat'
+import { awaitChatOperation } from '../../../src/lib/chat-stream'
 import { useAuthStore } from '@/store/auth'
 import { COLORS, AI_MODELS } from '@/lib/constants'
 import { hapticLight } from '@/lib/utils'
@@ -19,55 +23,81 @@ interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
+  complete: boolean
 }
 
 export default function ChatScreen() {
-  const { profile } = useAuthStore()
+  const ownerId = useAuthStore(state => state.user?.id)
+  return <AccountChat key={ownerId ?? 'signed-out'} ownerId={ownerId} />
+}
+
+function AccountChat({ ownerId }: { ownerId?: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [selectedModel, setSelectedModel] = useState<string>(AI_MODELS[0].id)
   const flatListRef = useRef<FlatList>(null)
 
+  const conversationId = useRef<string | undefined>(undefined)
+  const active = useRef<AbortController | null>(null)
+  const nextId = useRef(0)
+  const [notice, setNotice] = useState('')
+  useEffect(() => () => {
+    const pending = active.current
+    active.current = null
+    pending?.abort()
+  }, [])
+  const selected = AI_MODELS.find(model => model.id === selectedModel) ?? AI_MODELS[0]
+
   const sendMessage = useCallback(async () => {
     const text = input.trim()
-    if (!text || loading) return
+    if (!text || active.current) return
+    if (!ownerId) { setNotice('Connecte-toi pour discuter avec AKASHA.'); return }
+    const controller = new AbortController()
+    active.current = controller
+    const isCurrent = () => active.current === controller && useAuthStore.getState().user?.id === ownerId
+    const messageId = `user-${++nextId.current}`
+    const replyId = `reply-${messageId}`
+    const userMsg: ChatMessage = { id: messageId, role: 'user', content: text, complete: false }
+    const turns = [...messages.filter(message => message.complete), userMsg].map(({ role, content }) => ({ role, content }))
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; controller.abort() }, 120_000)
     hapticLight()
-
-    const userMsg: ChatMessage = { id: Date.now().toString(), role: 'user', content: text }
-    setMessages((prev) => [...prev, userMsg])
+    setMessages(previous => [...previous, userMsg])
     setInput('')
+    setNotice('')
     setLoading(true)
-
     try {
-      const res = await fetch(`${process.env.EXPO_PUBLIC_APP_URL}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: [...messages, userMsg].map((m) => ({ role: m.role, content: m.content })),
-          model: selectedModel,
-          userId: profile?.id,
-        }),
-      })
-
-      if (!res.ok) throw new Error('Erreur serveur')
-
-      const data = await res.json()
-      const assistantMsg: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: data.content ?? data.message ?? 'Reponse indisponible.',
+      const { data: { session } } = await awaitChatOperation(supabase.auth.getSession(), controller.signal)
+      if (!session || session.user.id !== ownerId || !isCurrent()) {
+        throw new ChatStreamError('Reconnecte-toi pour discuter avec AKASHA.')
       }
-      setMessages((prev) => [...prev, assistantMsg])
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { id: (Date.now() + 1).toString(), role: 'assistant', content: 'Erreur de connexion. Reessaie dans un instant.' },
-      ])
+      let reply = ''
+      await awaitChatOperation(sendMobileChat({
+        appUrl: process.env.EXPO_PUBLIC_APP_URL, accessToken: session.access_token,
+        model: selectedModel, conversationId: conversationId.current, messages: turns, signal: controller.signal,
+        onEvent: event => {
+          if (!isCurrent() || controller.signal.aborted) return
+          if (event.conversationId) conversationId.current = event.conversationId
+          if (!event.text) return
+          const first = !reply
+          reply += event.text
+          const message: ChatMessage = { id: replyId, role: 'assistant', content: reply, complete: false }
+          setMessages(previous => first ? [...previous, message] : previous.map(m => m.id === replyId ? message : m))
+        },
+      }, expoFetch), controller.signal)
+      if (isCurrent()) setMessages(previous => previous.map(m => m.id === messageId || m.id === replyId ? { ...m, complete: true } : m))
+    } catch (error) {
+      if (isCurrent() && (!controller.signal.aborted || timedOut)) {
+        setNotice(timedOut ? 'Le délai de réponse est dépassé. Le texte déjà reçu est conservé.'
+          : error instanceof ChatStreamError ? error.message : 'La connexion a été interrompue. Réessaie dans quelques instants.')
+      }
     } finally {
-      setLoading(false)
+      clearTimeout(timer)
+      if (isCurrent()) setLoading(false)
+      if (active.current === controller) active.current = null
     }
-  }, [input, loading, messages, selectedModel, profile?.id])
+  }, [input, messages, selectedModel, ownerId])
 
   const renderMessage = useCallback(({ item }: { item: ChatMessage }) => (
     <View
@@ -78,6 +108,7 @@ export default function ChatScreen() {
       <Text
         className={`text-base ${item.role === 'user' ? 'text-cyan' : 'text-white'}`}
         style={{ fontFamily: 'DMSans_400Regular' }}
+        testID={item.role === 'assistant' && item.complete ? 'chat-assistant-complete' : undefined}
         selectable
       >
         {item.content}
@@ -96,6 +127,10 @@ export default function ChatScreen() {
           {AI_MODELS.map((m) => (
             <TouchableOpacity
               key={m.id}
+              testID={`model-${m.id}`}
+              accessibilityLabel={m.name}
+              accessibilityState={{ selected: selectedModel === m.id, disabled: loading }}
+              disabled={loading}
               onPress={() => { hapticLight(); setSelectedModel(m.id) }}
               className={`px-3 py-2 ${selectedModel === m.id ? 'bg-white/10' : ''}`}
             >
@@ -112,6 +147,8 @@ export default function ChatScreen() {
           ))}
         </View>
       </View>
+
+      <Text className="px-5 py-1 text-gray-400 text-sm">{selected.name} · {selected.provider}</Text>
 
       <KeyboardAvoidingView
         className="flex-1"
@@ -138,6 +175,8 @@ export default function ChatScreen() {
             onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
           />
         )}
+
+        {notice ? <Text accessibilityRole="alert" className="mx-4 mb-2 text-white">{notice}</Text> : null}
 
         {/* Input */}
         <View className="flex-row items-end px-4 py-3 border-t border-white/[0.06] bg-void">

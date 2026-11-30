@@ -135,6 +135,22 @@ describe('chat lifecycle regression', () => {
     expect(texts()).toEqual(['question', 'partiel']); expect(current.sending).toBe(false)
     expect(current.messages.every(m => !m.streaming)).toBe(true)
   })
+  it('refreshes only quota after an incomplete high-effort message, preserving its error when refresh fails', async () => {
+    const s = stream()
+    s.push('data: {"text":"partial"}\n\ndata: {"error":"Limite de sortie atteinte.","code":"output_limit"}\n\n')
+    s.close()
+    mocks.fetch.mockResolvedValue(s.response)
+    const onConversations = vi.fn(refresh), onQuota = vi.fn().mockRejectedValue(new Error('quota offline'))
+    let pending!: Promise<void>
+    act(() => { pending = current.sendMessage('question', 'akasha-sonnet', onConversations, onQuota, 'high') })
+    await finish(pending)
+    expect(texts()).toEqual(['question', 'partial'])
+    expect(onQuota).toHaveBeenCalledOnce()
+    expect(onConversations).not.toHaveBeenCalled()
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(current.error).toBe('Limite de sortie atteinte.')
+    expect(mocks.toast.mock.calls).toEqual([['Limite de sortie atteinte.']])
+  })
   it('EOF without the terminal marker is an explicit interruption', async () => {
     const s = stream(); s.push('data: {"text":"partiel"}\n\n'); s.close()
     mocks.fetch.mockResolvedValue(s.response); await finish(begin())

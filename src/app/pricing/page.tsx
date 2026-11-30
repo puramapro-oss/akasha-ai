@@ -9,7 +9,8 @@ import Button from '@/components/ui/Button'
 import Card from '@/components/ui/Card'
 import { useAuth } from '@/hooks/useAuth'
 import type { Plan, PlanTier } from '@/types'
-import { PLANS, TIER_LABELS, TIER_DESCRIPTIONS } from '@/lib/pricing/plans'
+import { PLAN_LIMITS } from '@/lib/constants'
+import { PLANS, TIER_LABELS } from '@/lib/pricing/plans'
 
 export default function PricingPage() {
   const router = useRouter()
@@ -82,7 +83,7 @@ export default function PricingPage() {
           Choisis ton plan
         </h1>
         <p className="text-[var(--text-secondary)] text-lg max-w-xl mx-auto">
-          47+ outils IA. 1 seul abonnement.
+          Un abonnement pour les outils inclus. Les services externes appliquent leurs propres conditions.
         </p>
 
         {/* Tier selector */}
@@ -99,7 +100,6 @@ export default function PricingPage() {
               }`}
             >
               {TIER_LABELS[tier]}
-              <span className="ml-1.5 text-xs opacity-70">· {TIER_DESCRIPTIONS[tier]}</span>
             </button>
           ))}
         </div>
@@ -145,7 +145,8 @@ export default function PricingPage() {
                 <span className="text-[var(--text-secondary)] text-sm">/mois</span>
               </div>
               <p className="text-xs text-[var(--text-muted)] mt-1">
-                {TIER_DESCRIPTIONS[selectedTier]}
+                {/* The current chat and quota routes use the essential allocation for every paid tier. */}
+                Quota de chat appliqué : {PLAN_LIMITS[plan.id].essential.daily_questions} questions par jour.
               </p>
             </div>
 
@@ -185,42 +186,26 @@ export default function PricingPage() {
         </p>
       </div>
 
-      {/* Comparison vs competitors */}
-      <div className="max-w-4xl mx-auto">
-        <h2 className="text-2xl font-bold text-[var(--text-primary)] text-center mb-8">
-          AKASHA vs Concurrents
+      <section className="max-w-4xl mx-auto">
+        <h2 className="text-2xl font-bold text-[var(--text-primary)] mb-4">
+          Où s’ouvre l’outil choisi ?
         </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[var(--border)]">
-                <th className="text-left py-3 px-4 text-[var(--text-secondary)] font-medium">Fonctionnalité</th>
-                <th className="text-center py-3 px-4 text-[var(--cyan)] font-bold">AKASHA</th>
-                <th className="text-center py-3 px-4 text-[var(--text-muted)] font-medium">ChatGPT</th>
-                <th className="text-center py-3 px-4 text-[var(--text-muted)] font-medium">Midjourney</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {[
-                ['47+ outils IA intégrés', true, false, false],
-                ['Multi-modèles (GPT-4, Claude, Gemini)', true, false, false],
-                ['Génération image + vidéo + audio', true, false, true],
-                ['Studio de code & workflows', true, false, false],
-                ['Agents IA personnalisables', true, true, false],
-                ['Prix dès 7€/mois', true, false, false],
-                ['10% reversés à une asso', true, false, false],
-              ].map(([feature, akasha, chatgpt, midj]) => (
-                <tr key={String(feature)} className="hover:bg-white/[0.02] transition-colors">
-                  <td className="py-3 px-4 text-[var(--text-secondary)]">{String(feature)}</td>
-                  <td className="py-3 px-4 text-center">{akasha ? '✅' : '❌'}</td>
-                  <td className="py-3 px-4 text-center text-[var(--text-muted)]">{chatgpt ? '✅' : '❌'}</td>
-                  <td className="py-3 px-4 text-center text-[var(--text-muted)]">{midj ? '✅' : '❌'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        <dl className="space-y-4 text-sm">
+          <div>
+            <dt className="font-semibold">Chat Claude</dt>
+            <dd className="text-[var(--text-secondary)]">
+              Choisis un modèle disponible dans ta formule et discute dans AKASHA.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Liens du catalogue</dt>
+            <dd className="text-[var(--text-secondary)]">
+              Les fiches LINK, comme celles de Gemini ou de Cursor, ouvrent le site du fournisseur.
+              Son compte et ses éventuels frais sont distincts de ton abonnement AKASHA.
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       {/* Footer note */}
       <div className="max-w-6xl mx-auto text-center mt-16">

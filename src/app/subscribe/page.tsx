@@ -121,7 +121,7 @@ export default async function SubscribePage() {
           Choisis ton plan AKASHA
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-sm text-[var(--text-muted)] sm:text-base">
-          Un seul abonnement, tous les outils IA. Annulable à tout moment.
+          Un seul abonnement pour les outils inclus dans ta formule. Annulable à tout moment.
         </p>
 
         <SubscribeClient offers={offers} promo={promo} />

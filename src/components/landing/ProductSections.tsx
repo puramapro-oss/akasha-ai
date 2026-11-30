@@ -67,7 +67,7 @@ export function Tools() {
     { key: 'automate', label: 'AUTOMATE', color: 'var(--cyan)', desc: 'Workflows, agents et integrations pour deleguer tes taches repetitives.', items: ['Workflows visuels', 'Agents autonomes', 'Webhooks', 'Cron jobs', 'API integrations'] },
     { key: 'create', label: 'CREATE', color: 'var(--pink)', desc: 'Studio creatif complet. Du concept a la production en quelques minutes.', items: ['Generation d\'images', 'Video AI', 'Synthese vocale', 'Musique generative', 'Edition prompts'] },
     { key: 'build', label: 'BUILD', color: 'var(--green)', desc: 'Outils developpeurs : multi-modeles, generation de code, debug intelligent.', items: ['Chat multi-LLM', 'Code generation', 'Debug assistant', 'API REST', 'Docs interactives'] },
-    { key: 'complete', label: 'COMPLET', color: 'var(--gold)', desc: 'Acces total a tous les univers, sans limite. Pour les utilisateurs avances.', items: ['Tous les outils', 'Quotas premium', 'Marketplace', 'Acces API', 'Support prioritaire'] },
+    { key: 'complete', label: 'COMPLET', color: 'var(--gold)', desc: 'Retrouve les univers AUTOMATE, CREATE et BUILD avec une seule formule.', items: ['Outils des trois univers', 'Quota selon la formule', 'Marketplace', 'Acces API', 'Support prioritaire'] },
   ]
 
   return (
@@ -131,9 +131,9 @@ export function Tools() {
 /* ─── Pricing ─────────────────────────────────────────────────────────── */
 export function Pricing() {
   const plans = [
-    { name: 'Free', price: '0', period: 'pour toujours', desc: 'Pour decouvrir AKASHA', features: ['10 requetes par jour', 'Chat AKASHA Sonnet', 'Acces a la communaute', 'Mises a jour gratuites'], cta: 'Commencer', highlight: false },
+    { name: 'Free', price: '0', period: 'pour toujours', desc: 'Pour decouvrir AKASHA', features: ['10 requetes par jour', 'Chat Claude Sonnet', 'Acces a la communaute', 'Mises a jour gratuites'], cta: 'Commencer', highlight: false },
     { name: 'Specialise', price: '7', period: '/ mois', desc: 'AUTOMATE, CREATE ou BUILD', features: ['100 requetes par jour', 'Acces a un univers complet', 'Agents et workflows', 'Support standard'], cta: 'Choisir un univers', highlight: false },
-    { name: 'Complet', price: '22', period: '/ mois', desc: 'Tous les univers, tous les outils', features: ['300 requetes par jour', 'Tous les univers AKASHA', 'Marketplace inclus', 'API REST', 'Support prioritaire'], cta: 'Tout debloquer', highlight: true },
+    { name: 'Complet', price: '22', period: '/ mois', desc: 'Les trois univers AKASHA', features: ['300 requetes par jour', 'Tous les univers AKASHA', 'Marketplace inclus', 'API REST', 'Support prioritaire'], cta: 'Choisir Complet', highlight: true },
   ]
 
   return (

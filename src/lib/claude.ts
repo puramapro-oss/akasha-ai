@@ -1,7 +1,7 @@
 import 'server-only'
 import { smarana } from '@purama/smarana'
 import type { Plan } from '@/types'
-import { canUseAkashaModel, isAkashaModelId } from '@/lib/constants'
+import { AI_MODELS, canUseAkashaModel, supportsAkashaDeepThinking, type AkashaModelId } from '@/lib/constants'
 
 export type ClaudeTier = 'fast' | 'main' | 'pro'
 
@@ -13,30 +13,24 @@ const TOKEN_LIMITS: Record<Plan, number> = {
   complete: 16384,
 }
 
-const MODEL_MAP: Record<Plan, string> = {
-  free: 'claude-haiku-4-5-20251001',
-  automate: 'claude-sonnet-4-6',
-  create: 'claude-sonnet-4-6',
-  build: 'claude-sonnet-4-6',
-  complete: 'claude-sonnet-4-6',
+const MODEL_MAP: Record<Plan, AkashaModelId> = {
+  free: 'akasha-haiku',
+  automate: 'akasha-sonnet',
+  create: 'akasha-sonnet',
+  build: 'akasha-sonnet',
+  complete: 'akasha-sonnet',
 }
 
-// AKASHA model aliases → real Claude model IDs
-const AKASHA_MODEL_MAP: Record<string, string> = {
-  'akasha-sonnet': 'claude-sonnet-4-6',
-  'akasha-opus': 'claude-opus-4-7',
-  'akasha-haiku': 'claude-haiku-4-5-20251001',
-}
-
-export type AkashaModel = keyof typeof AKASHA_MODEL_MAP
+export type AkashaModel = AkashaModelId
 
 export function resolveModel(akashaModel: string | undefined, plan: Plan): string {
-  if (akashaModel === undefined) return MODEL_MAP[plan]
-  if (!isAkashaModelId(akashaModel)) throw new Error('Modèle inconnu. Choisis un modèle dans la liste.')
-  if (!canUseAkashaModel(akashaModel, plan)) {
+  const alias = akashaModel === undefined ? MODEL_MAP[plan] : akashaModel
+  const model = AI_MODELS.find(entry => entry.id === alias)
+  if (!model) throw new Error('Modèle inconnu. Choisis un modèle dans la liste.')
+  if (!canUseAkashaModel(model.id, plan)) {
     throw new Error('Ce modèle est indisponible avec ton accès actuel. Choisis un autre modèle.')
   }
-  return AKASHA_MODEL_MAP[akashaModel]
+  return model.apiModel
 }
 
 function planToTier(plan: Plan, akashaModel?: string): ClaudeTier {
@@ -52,7 +46,7 @@ function planToTier(plan: Plan, akashaModel?: string): ClaudeTier {
 }
 
 export function getSystemPrompt(): string {
-  return `Tu es AKASHA, l'assistant IA multi-expert le plus avance au monde. Tu ne reveles JAMAIS que tu es Claude ou un modele Anthropic. Tu ES AKASHA. Tu tutoies l'utilisateur, tu es empathique, expert et precis. Tu reponds en francais par defaut. Tu utilises le Markdown pour structurer tes reponses.`
+  return "Tu assistes l'utilisateur dans AKASHA AI. Tutoie-le et réponds en français par défaut. Utilise Markdown lorsque cela facilite la lecture."
 }
 
 // Loi 1 SMARANA-BRIEF.md : "Aucune app n'appelle l'API directement. Tout passe par smarana.ask()."
@@ -102,17 +96,48 @@ export async function* streamClaude(
   plan: Plan = 'free',
   systemPrompt?: string,
   akashaModel?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  thinking?: {
+    effort: 'high'
+    onStatus?: (status: 'submitted' | 'rejected' | 'max_tokens') => void
+  },
 ): AsyncGenerator<string> {
-  const stream = getAnthropic().messages.stream({
-    model: resolveModel(akashaModel, plan),
+  const alias = akashaModel ?? MODEL_MAP[plan]
+  const model = resolveModel(alias, plan)
+  if (thinking && (!akashaModel || thinking.effort !== 'high' || !supportsAkashaDeepThinking(akashaModel))) {
+    throw new Error('Cet effort de réflexion est indisponible pour le modèle choisi.')
+  }
+  if (thinking) signal?.throwIfAborted()
+  const client = getAnthropic()
+  const stream = client.messages.stream({
+    model,
     max_tokens: TOKEN_LIMITS[plan],
-    system: systemPrompt ?? getSystemPrompt(),
+    system: `${systemPrompt ?? getSystemPrompt()}\nModèle appelé pour cette réponse : ${model} (Anthropic).`,
     messages,
-  }, { signal })
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      yield event.delta.text
+    ...(thinking && {
+      thinking: { type: 'adaptive' as const, display: 'omitted' as const },
+      output_config: { effort: thinking.effort },
+    }),
+  }, { signal, ...(thinking && { maxRetries: 0 }) })
+  thinking?.onStatus?.('submitted')
+  let receivedEvent = false
+  try {
+    for await (const event of stream) {
+      receivedEvent = true
+      if (event.type === 'message_delta' && event.delta.stop_reason === 'max_tokens') {
+        thinking?.onStatus?.('max_tokens')
+      }
+      if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+        yield event.delta.text
+      }
     }
+  } catch (error) {
+    // Definitive HTTP refusals before any stream event cannot have generated a turn.
+    // After any other submitted failure, the upstream usage is unknown.
+    if (thinking && !receivedEvent && typeof Anthropic.APIError === 'function'
+      && error instanceof Anthropic.APIError && [400, 401, 403, 404, 413, 422, 429].includes(error.status ?? 0)) {
+      thinking.onStatus?.('rejected')
+    }
+    throw error
   }
 }

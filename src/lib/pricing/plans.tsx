@@ -26,7 +26,7 @@ export const PLANS: PlanConfig[] = [
     gradient: 'from-[#00d4ff]/20 to-[#00d4ff]/5',
     icon: <Zap className="w-5 h-5" />,
     features: [
-      '47+ outils IA intégrés',
+      'Outils de l’univers AUTOMATE',
       'Workflows automatisés',
       'Agents personnalisés',
       'Intégrations API',
@@ -69,15 +69,15 @@ export const PLANS: PlanConfig[] = [
   {
     id: 'complete',
     name: 'COMPLET',
-    tagline: 'Tout AKASHA, sans limites',
+    tagline: 'Les trois univers dans un abonnement',
     color: '#ffd700',
     gradient: 'from-[#ffd700]/20 to-[#ffd700]/5',
     icon: <Star className="w-5 h-5" />,
     popular: true,
     features: [
       'Accès AUTOMATE + CREATE + BUILD',
-      'Modèles GPT-4o, Claude, Gemini',
-      'Quotas prioritaires illimités',
+      'Chat avec les modèles Claude proposés',
+      'Quota de chat selon la formule',
       'Support premium dédié',
       'Accès anticipé aux nouvelles fonctions',
     ],
@@ -89,10 +89,4 @@ export const TIER_LABELS: Record<PlanTier, string> = {
   essential: 'Essentiel',
   pro: 'Pro',
   max: 'Max',
-}
-
-export const TIER_DESCRIPTIONS: Record<PlanTier, string> = {
-  essential: '100 req/jour',
-  pro: '500 req/jour',
-  max: 'Illimité',
 }

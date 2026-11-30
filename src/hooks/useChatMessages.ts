@@ -80,6 +80,7 @@ export function useChatMessages() {
     selectedModel: string,
     onConversationUpdate: () => Promise<void>,
     onQuotaUpdate: () => Promise<void>,
+    effort?: 'high',
   ) => {
     // This synchronous lock also covers clicks occurring before React re-renders.
     if (!text.trim() || active.current || !mounted.current) return
@@ -95,7 +96,7 @@ export function useChatMessages() {
     try {
       const response = fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: operation.controller.signal,
-        body: JSON.stringify({ messages: history, conversationId: previous.activeConvId ?? undefined, model: selectedModel }),
+        body: JSON.stringify({ messages: history, conversationId: previous.activeConvId ?? undefined, model: selectedModel, effort }),
       })
       void response.then(late => {
         if (operation.controller.signal.aborted || !owns(operation)) void late.body?.cancel().catch(() => undefined)
@@ -142,14 +143,20 @@ export function useChatMessages() {
         active.current = null
       }
     }
-    if (succeeded && mounted.current && revision.current === operation.revision) {
-      // A refresh failure must never delete the already received answer.
-      const results = await Promise.allSettled([
-        Promise.resolve().then(onConversationUpdate), Promise.resolve().then(onQuotaUpdate),
-      ])
-      if (mounted.current && revision.current === operation.revision && results.some(r => r.status === 'rejected')) {
-        toast.error("Réponse conservée, mais l'historique ou le quota n'a pas pu être actualisé.")
+    if (!mounted.current || revision.current !== operation.revision) return
+    if (!succeeded) {
+      // A failed high-effort request may have used its quota before the stream ended.
+      if (effort === 'high') {
+        try { await onQuotaUpdate() } catch { /* Keep the original stream error visible. */ }
       }
+      return
+    }
+    // A refresh failure must never delete the already received answer.
+    const results = await Promise.allSettled([
+      Promise.resolve().then(onConversationUpdate), Promise.resolve().then(onQuotaUpdate),
+    ])
+    if (mounted.current && revision.current === operation.revision && results.some(r => r.status === 'rejected')) {
+      toast.error("Réponse conservée, mais l'historique ou le quota n'a pas pu être actualisé.")
     }
   }, [owns, update])
 
