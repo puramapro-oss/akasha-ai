@@ -26,9 +26,12 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 })
 
+const shareTitle = 'AKASHA AI — Choisis ton IA'
+const shareDescription = 'Choisis ton modèle de chat et découvre les outils de ta formule. Les liens externes ouvrent le service du fournisseur.'
+
 export const metadata: Metadata = {
-  title: 'AKASHA AI — Tous les outils IA. Un seul abonnement.',
-  description: '47+ outils IA premium reunis en une seule plateforme. Cree, automatise, code et genere — sans jamais changer d\'app. Des 7€/mois.',
+  title: shareTitle,
+  description: shareDescription,
   metadataBase: new URL('https://akasha.purama.dev'),
   manifest: '/manifest.json',
   icons: {
@@ -37,8 +40,8 @@ export const metadata: Metadata = {
     shortcut: '/favicon.svg',
   },
   openGraph: {
-    title: 'AKASHA AI — 47+ outils IA en un',
-    description: 'Le premier ecosysteme IA tout-en-un au monde. 47+ outils pour creer, automatiser et coder.',
+    title: shareTitle,
+    description: shareDescription,
     url: 'https://akasha.purama.dev',
     siteName: 'AKASHA AI',
     locale: 'fr_FR',
@@ -48,14 +51,14 @@ export const metadata: Metadata = {
         url: '/api/og',
         width: 1200,
         height: 630,
-        alt: 'AKASHA AI — 47+ outils IA en un abonnement',
+        alt: 'AKASHA AI — Choisis ton IA',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'AKASHA AI — 47+ outils IA. 1 abonnement.',
-    description: '47+ outils IA. 1 abonnement. Des 7€/mois.',
+    title: shareTitle,
+    description: shareDescription,
     images: ['/api/og'],
   },
   robots: { index: true, follow: true },

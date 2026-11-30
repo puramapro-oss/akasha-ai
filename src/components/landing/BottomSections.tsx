@@ -35,7 +35,7 @@ export function Trust() {
 /* ─── FAQ ─────────────────────────────────────────────────────────────── */
 export function FAQ() {
   const faqs = [
-    { q: 'Qu\'est-ce qu\'AKASHA AI ?', a: 'AKASHA AI est une plateforme tout-en-un qui regroupe chat multi-modeles, generation d\'images et de videos, agents autonomes et automatisations dans une seule interface. Un compte, un prix, tous les outils.' },
+    { q: 'Qu\'est-ce qu\'AKASHA AI ?', a: 'AKASHA AI est une plateforme tout-en-un qui regroupe chat multi-modeles, generation d\'images et de videos, agents autonomes et automatisations dans une seule interface. Ton abonnement couvre les outils de ta formule. Les services externes ont leurs propres conditions.' },
     { q: 'Combien coute AKASHA ?', a: 'Le plan gratuit te donne 10 requetes par jour, sans carte bancaire. Les plans specialises (AUTOMATE, CREATE ou BUILD) commencent a 7€/mois. Le plan Complet, qui debloque tous les univers, commence a 22€/mois.' },
     { q: 'Puis-je annuler quand je veux ?', a: 'Oui. La resiliation se fait en un clic depuis tes parametres. Aucun engagement, aucuns frais caches. Tu gardes l\'acces jusqu\'a la fin de la periode payee.' },
     { q: 'Mes donnees sont-elles securisees ?', a: 'Oui. AKASHA est conforme RGPD, heberge en Europe, et tes donnees sont chiffrees en transit et au repos. Tu peux exporter ou supprimer ton compte a tout moment.' },

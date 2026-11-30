@@ -5,7 +5,7 @@ export const runtime = 'edge'
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const title = searchParams.get('title') ?? 'AKASHA AI'
-  const subtitle = searchParams.get('subtitle') ?? '47+ outils IA. 1 abonnement. Des 7€/mois.'
+  const subtitle = searchParams.get('subtitle') ?? 'Choisis ton modèle dans le chat AKASHA.'
 
   return new ImageResponse(
     (
@@ -62,7 +62,7 @@ export async function GET(request: Request) {
             fontWeight: '600',
           }}
         >
-          🌌 Ecosysteme IA tout-en-un
+          PURAMA
         </div>
 
         {/* Title */}
@@ -94,31 +94,6 @@ export async function GET(request: Request) {
           {subtitle}
         </div>
 
-        {/* Stats row */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '24px',
-            marginTop: '48px',
-          }}
-        >
-          {['47+ Outils', 'Des 7€/mois', '100% RGPD', 'Made in France 🇫🇷'].map((stat) => (
-            <div
-              key={stat}
-              style={{
-                background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(255,255,255,0.08)',
-                borderRadius: '12px',
-                padding: '10px 20px',
-                color: 'rgba(255,255,255,0.7)',
-                fontSize: '16px',
-                fontWeight: '500',
-              }}
-            >
-              {stat}
-            </div>
-          ))}
-        </div>
       </div>
     ),
     {

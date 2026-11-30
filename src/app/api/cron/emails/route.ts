@@ -75,8 +75,8 @@ function buildEmailHtml(type: EmailType, userName: string): string {
       <p>Pour feter tes 2 semaines sur AKASHA, on t'offre <strong>-20%</strong> sur ton premier abonnement.</p>
       <p>Avec un abonnement, tu debloques :</p>
       <ul>
-        <li>Jusqu'a des questions illimitees par jour</li>
-        <li>Acces a Claude Opus (reflexion profonde)</li>
+        <li>Un quota de chat selon ta formule</li>
+        <li>Choix du modèle dans le chat selon ta formule</li>
         <li>Studio Creatif complet</li>
         <li>Gains en euros reels (wallet + retraits IBAN)</li>
       </ul>

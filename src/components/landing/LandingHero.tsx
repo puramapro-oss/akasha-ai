@@ -46,7 +46,7 @@ export default function Hero() {
           transition={{ duration: 0.8, delay: 0.05 }}
           className="font-display text-[2.8rem] font-bold leading-[0.98] tracking-[-0.035em] text-white sm:text-[4rem] md:text-[5rem] lg:text-[5.75rem]"
         >
-          Tous tes outils IA.
+          Choisis ton IA.
           <br />
           <span className="bg-gradient-to-br from-white via-[var(--cyan-soft)] to-[var(--purple)] bg-clip-text text-transparent">
             Un seul abonnement.
@@ -59,8 +59,8 @@ export default function Hero() {
           transition={{ duration: 0.7, delay: 0.15 }}
           className="mx-auto mt-8 max-w-2xl text-[17px] leading-[1.55] text-white/60 sm:text-lg"
         >
-          Chat multi-modeles, generation d&apos;images, agents autonomes, automatisations.
-          Une plateforme. Un prix. Sans compromis.
+          Choisis ton modèle dans le chat. Le catalogue réunit les outils de ta formule
+          et des liens vers les services externes.
         </motion.p>
 
         <motion.div

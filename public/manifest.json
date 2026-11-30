@@ -1,7 +1,7 @@
 {
   "name": "AKASHA AI",
   "short_name": "AKASHA",
-  "description": "Le premier ecosysteme IA tout-en-un. 47+ outils pour 7€/mois.",
+  "description": "Choisis ton modèle de chat et découvre le catalogue AKASHA AI.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#03040a",

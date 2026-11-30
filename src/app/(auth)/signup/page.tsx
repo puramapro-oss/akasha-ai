@@ -117,7 +117,7 @@ export default function SignupPage() {
             AKASHA AI
           </h1>
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
-            47+ outils IA. Un seul abonnement.
+            Choisis ton modèle et découvre le catalogue AKASHA.
           </p>
         </div>
 
