@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { createHash } from 'node:crypto'
 import { smarana } from '@purama/smarana'
 import { createClient } from '@supabase/supabase-js'
 
@@ -19,17 +20,22 @@ export async function POST(request: NextRequest) {
     }
 
     const apiKey = authHeader.slice(7)
-    const keyPrefix = apiKey.slice(0, 8)
+    if (!/^akasha_live_[0-9a-f]{48}$/.test(apiKey)) {
+      return NextResponse.json({ error: 'Cle API invalide ou desactivee' }, { status: 401 })
+    }
 
-    // Validate API key
-    const { data: keyRecord } = await supabase
+    const keyHash = createHash('sha256').update(apiKey).digest('hex')
+    const { data: keyRecord, error: lookupError } = await supabase
       .from('api_keys')
-      .select('id, user_id, is_active')
-      .eq('key_prefix', keyPrefix)
+      .select('id, user_id')
+      .eq('key_hash', keyHash)
       .eq('is_active', true)
-      .single()
+      .maybeSingle()
 
-    if (!keyRecord) {
+    if (lookupError) {
+      return NextResponse.json({ error: 'Verification de la cle indisponible' }, { status: 503 })
+    }
+    if (!keyRecord?.user_id) {
       return NextResponse.json({ error: 'Cle API invalide ou desactivee' }, { status: 401 })
     }
 
