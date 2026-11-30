@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { fr } from 'date-fns/locale'
@@ -15,6 +15,27 @@ interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   streaming?: boolean
+}
+
+export function ThinkingOption({ inputRef, disabled }: { inputRef: Ref<HTMLInputElement>; disabled: boolean }) {
+  return (
+    <div className="mb-2">
+      <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+        <input
+          ref={inputRef}
+          type="checkbox"
+          autoComplete="off"
+          disabled={disabled}
+          aria-describedby="chat-effort-hint"
+          className="accent-[var(--cyan)]"
+        />
+        Effort de réflexion élevé pour ce message
+      </label>
+      <p id="chat-effort-hint" className="mt-1 text-xs text-[var(--text-muted)]">
+        La réflexion et la réponse partagent la même limite de sortie. Une réflexion plus longue peut raccourcir la réponse.
+      </p>
+    </div>
+  )
 }
 
 export function ModelSelector({

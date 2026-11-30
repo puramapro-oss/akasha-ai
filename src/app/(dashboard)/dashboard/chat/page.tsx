@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import EmptyState from '@/components/ui/EmptyState'
 import Skeleton from '@/components/ui/Skeleton'
 import AIDisclosure from '@/lib/legal/components/AIDisclosure'
-import { ModelSelector, MessageBubble, ConvItem } from '@/components/chat/ChatUtils'
+import { ModelSelector, ThinkingOption, MessageBubble, ConvItem } from '@/components/chat/ChatUtils'
 import { canUseAkashaModel, DEFAULT_AKASHA_MODEL, isAkashaModelId, supportsAkashaDeepThinking, type AkashaModelId } from '@/lib/constants'
 
 function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
@@ -250,23 +250,11 @@ function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
               </button>
             </div>}
             {canChooseEffort && (
-              <div className="mb-2">
-                <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-                  <input
-                    key={JSON.stringify([selectedModel, activeConvId])}
-                    ref={effortInputRef}
-                    type="checkbox"
-                    autoComplete="off"
-                    disabled={sending || msgsLoading}
-                    aria-describedby="chat-effort-hint"
-                    className="accent-[var(--cyan)]"
-                  />
-                  Effort de réflexion élevé pour ce message
-                </label>
-                <p id="chat-effort-hint" className="mt-1 text-xs text-[var(--text-muted)]">
-                  La réflexion et la réponse partagent la même limite de sortie. Une réflexion plus longue peut raccourcir la réponse.
-                </p>
-              </div>
+              <ThinkingOption
+                key={JSON.stringify([selectedModel, activeConvId])}
+                inputRef={effortInputRef}
+                disabled={sending || msgsLoading}
+              />
             )}
             <div className="flex items-end gap-3 rounded-2xl border border-white/[0.06] bg-white/5 px-4 py-3">
               <textarea aria-label="Pose ta question à AKASHA… (Entrée pour envoyer, Maj+Entrée pour nouvelle ligne)"
