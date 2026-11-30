@@ -200,7 +200,7 @@ export default function Hero() {
                 <div className="flex min-h-[340px] flex-col gap-3 p-6">
                   <div className="flex items-center gap-2 text-[11px] font-medium text-white/50">
                     <Sparkles className="h-3 w-3 text-[var(--cyan)]" />
-                    AKASHA Sonnet · en ligne
+                    Claude Sonnet · Anthropic
                   </div>
                   <div className="flex flex-1 flex-col gap-3">
                     <div className="flex justify-end">

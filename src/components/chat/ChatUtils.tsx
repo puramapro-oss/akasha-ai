@@ -92,7 +92,7 @@ export function ModelSelector({
                   {m.badge}
                 </span>
               </div>
-              <p className="ml-5 text-[11px] text-[var(--text-muted)]">{m.description}</p>
+              <p className="ml-5 text-[11px] text-[var(--text-muted)]">{m.provider} · {m.description}</p>
               {!canUseAkashaModel(m.id, plan) && <p className="ml-5 text-[11px]">Indisponible avec ton accès actuel</p>}
             </button>
           ))}

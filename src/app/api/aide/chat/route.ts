@@ -22,7 +22,7 @@ REGLES ABSOLUES :
 
 FONCTIONNALITES AKASHA :
 - 5 plans : Free (10 questions/jour), Automate/Create/Build (Essential/Pro/Max), Complete (le plus complet)
-- Chat IA avec 3 modeles : AKASHA Sonnet (equilibre), Opus (profond), Haiku (rapide)
+- Chat IA avec 3 modeles : Claude Sonnet (equilibre), Opus (profond), Haiku (rapide)
 - Studio creatif : generation image, video, audio, code
 - Agents personnalises : creation et marketplace
 - Automatisation : workflows no-code

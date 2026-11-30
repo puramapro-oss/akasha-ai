@@ -95,6 +95,6 @@ Versions d’exécution observées : Node 24.22.1 et npm 11.9.0. Le serveur Vite
 
 **NON TESTÉ :** build complet Next, authentification et base réelles, déploiement, disponibilité des modèles Anthropic, qualité, latence et coût réels. Les anciens identifiants fournisseur restent inchangés. La validation de la configuration privée reste nécessaire avant intégration.
 
-Le chemin non streaming `askClaude` / `planToTier` conserve son comportement SMARANA existant ; le présent correctif ne garantit pas le respect du choix dans les autres outils. Le prompt système préexistant masque l’origine Anthropic et revendique une supériorité non évaluée ; il n’est pas qualifié par ces tests.
+Le chemin non streaming `askClaude` / `planToTier` conserve son comportement SMARANA existant ; le présent correctif ne garantit pas le respect du choix dans les autres outils. Dans le chat en streaming, le catalogue, le sélecteur et la requête du SDK reprennent le modèle configuré. Le test de résolution vérifie aussi le fournisseur et l’identifiant fournis au modèle pour chaque choix.
 
 Le clone distant est isolé des travaux locaux du Mac. Les anciens éléments de continuité signalent une branche locale en avance et des modifications non publiées, sans permettre d’en connaître l’état actuel. Comparer ce lot avec le checkout local avant fusion ; aucun historique local, fournisseur ou chantier SMARANA n’est remplacé par ce correctif.

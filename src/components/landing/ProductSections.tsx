@@ -131,7 +131,7 @@ export function Tools() {
 /* ─── Pricing ─────────────────────────────────────────────────────────── */
 export function Pricing() {
   const plans = [
-    { name: 'Free', price: '0', period: 'pour toujours', desc: 'Pour decouvrir AKASHA', features: ['10 requetes par jour', 'Chat AKASHA Sonnet', 'Acces a la communaute', 'Mises a jour gratuites'], cta: 'Commencer', highlight: false },
+    { name: 'Free', price: '0', period: 'pour toujours', desc: 'Pour decouvrir AKASHA', features: ['10 requetes par jour', 'Chat Claude Sonnet', 'Acces a la communaute', 'Mises a jour gratuites'], cta: 'Commencer', highlight: false },
     { name: 'Specialise', price: '7', period: '/ mois', desc: 'AUTOMATE, CREATE ou BUILD', features: ['100 requetes par jour', 'Acces a un univers complet', 'Agents et workflows', 'Support standard'], cta: 'Choisir un univers', highlight: false },
     { name: 'Complet', price: '22', period: '/ mois', desc: 'Tous les univers, tous les outils', features: ['300 requetes par jour', 'Tous les univers AKASHA', 'Marketplace inclus', 'API REST', 'Support prioritaire'], cta: 'Tout debloquer', highlight: true },
   ]

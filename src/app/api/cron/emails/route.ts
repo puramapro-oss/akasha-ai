@@ -41,9 +41,9 @@ function buildEmailHtml(type: EmailType, userName: string): string {
       <h2>Salut ${name} ! 💡</h2>
       <p>Savais-tu que tu peux choisir entre 3 modeles IA sur AKASHA ?</p>
       <ul>
-        <li><strong>AKASHA Sonnet</strong> — Le plus equilibre pour le quotidien</li>
-        <li><strong>AKASHA Opus</strong> — Reflexion profonde pour les taches complexes</li>
-        <li><strong>AKASHA Haiku</strong> — Ultra-rapide pour les reponses immediates</li>
+        <li><strong>Claude Sonnet</strong> — Le plus equilibre pour le quotidien</li>
+        <li><strong>Claude Opus</strong> — Reflexion profonde pour les taches complexes</li>
+        <li><strong>Claude Haiku</strong> — Ultra-rapide pour les reponses immediates</li>
       </ul>
       <p>Essaie de basculer entre les modeles dans le chat pour voir la difference !</p>
       <a href="https://${APP_DOMAIN}/dashboard/chat" style="display:inline-block;background:${APP_COLOR};color:#fff;padding:12px 28px;border-radius:12px;text-decoration:none;font-weight:600;margin-top:16px;">Tester maintenant</a>
@@ -76,7 +76,7 @@ function buildEmailHtml(type: EmailType, userName: string): string {
       <p>Avec un abonnement, tu debloques :</p>
       <ul>
         <li>Jusqu'a des questions illimitees par jour</li>
-        <li>Acces a AKASHA Opus (reflexion profonde)</li>
+        <li>Acces a Claude Opus (reflexion profonde)</li>
         <li>Studio Creatif complet</li>
         <li>Gains en euros reels (wallet + retraits IBAN)</li>
       </ul>

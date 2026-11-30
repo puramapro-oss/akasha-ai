@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 for (const [alias, name] of [
-  ['akasha-sonnet', 'AKASHA Sonnet'], ['akasha-opus', 'AKASHA Opus'], ['akasha-haiku', 'AKASHA Haiku'],
+  ['akasha-sonnet', 'Claude Sonnet 4.6'], ['akasha-opus', 'Claude Opus 4.7'], ['akasha-haiku', 'Claude Haiku 4.5'],
 ]) {
   test(`catalogue ${alias} reaches the chosen model and exact request payload`, async ({ page }) => {
     await setPlan(page, 'complete')
@@ -25,7 +25,10 @@ for (const [alias, name] of [
       await route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"text":"Réponse simulée"}\n\ndata: [DONE]\n\n' })
     })
     await page.goto('/dashboard/tools')
-    await page.getByTestId(`tool-card-${alias}`).getByRole('button', { name: /Lancer/ }).click()
+    const card = page.getByTestId(`tool-card-${alias}`)
+    await expect(card).toContainText(name)
+    await expect(card).toContainText('Anthropic')
+    await card.getByRole('button', { name: /Lancer/ }).click()
     await expect(page).toHaveURL(new RegExp(`model=${alias}$`))
     await expect(page.getByTestId('model-selector')).toContainText(name)
     await page.getByTestId('chat-input').fill('bonjour')
@@ -40,7 +43,7 @@ test('free Opus stays visible, cannot send, and can be repaired without losing t
   let calls = 0
   page.on('request', request => { if (request.url().endsWith('/api/chat')) calls++ })
   await page.goto('/dashboard/chat?model=akasha-opus&source=catalogue')
-  await expect(page.getByTestId('model-selector')).toContainText('AKASHA Opus')
+  await expect(page.getByTestId('model-selector')).toContainText('Claude Opus')
   await expect(page.getByRole('alert')).toContainText('indisponible')
   await page.getByTestId('chat-input').fill('brouillon conservé')
   await page.getByTestId('chat-input').press('Enter')
@@ -48,8 +51,8 @@ test('free Opus stays visible, cannot send, and can be repaired without losing t
   await expect(page.getByTestId('chat-input')).toHaveValue('brouillon conservé')
   expect(calls).toBe(0)
   await page.getByTestId('model-selector').click()
-  await expect(page.getByRole('button', { name: /AKASHA Opus.*Indisponible/ })).toBeDisabled()
-  await page.getByRole('button', { name: /AKASHA Haiku/ }).click()
+  await expect(page.getByRole('button', { name: /Claude Opus.*Indisponible/ })).toBeDisabled()
+  await page.getByRole('button', { name: /Claude Haiku/ }).click()
   await expect(page).toHaveURL(/model=akasha-haiku&source=catalogue/)
   await expect(page.getByTestId('chat-input')).toHaveValue('brouillon conservé')
   await expect(page.getByRole('alert')).toHaveCount(0)
@@ -76,7 +79,7 @@ for (const value of ['inconnu', '', '__proto__']) {
 test('omitted model keeps Sonnet and no error', async ({ page }) => {
   await setPlan(page)
   await page.goto('/dashboard/chat')
-  await expect(page.getByTestId('model-selector')).toContainText('AKASHA Sonnet')
+  await expect(page.getByTestId('model-selector')).toContainText('Claude Sonnet')
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
