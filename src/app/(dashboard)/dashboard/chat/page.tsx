@@ -13,7 +13,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import Skeleton from '@/components/ui/Skeleton'
 import AIDisclosure from '@/lib/legal/components/AIDisclosure'
 import { ModelSelector, MessageBubble, ConvItem } from '@/components/chat/ChatUtils'
-import { canUseAkashaModel, DEFAULT_AKASHA_MODEL, isAkashaModelId, type AkashaModelId } from '@/lib/constants'
+import { canUseAkashaModel, DEFAULT_AKASHA_MODEL, isAkashaModelId, supportsAkashaDeepThinking, type AkashaModelId } from '@/lib/constants'
 
 function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const { user, plan, loading: authLoading, error: authError, refetch: retryAuth } = auth
@@ -26,6 +26,7 @@ function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
     : !canUseAkashaModel(selectedModel, plan) ? 'Ce modèle est indisponible avec ton accès actuel. Choisis un autre modèle.' : null
 
   function selectModel(model: AkashaModelId) {
+    if (model !== selectedModel && effortInputRef.current) effortInputRef.current.checked = false
     const params = new URLSearchParams(searchParams.toString())
     params.set('model', model)
     router.replace(`/dashboard/chat?${params.toString()}`, { scroll: false })
@@ -52,6 +53,9 @@ function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const effortInputRef = useRef<HTMLInputElement>(null)
+  const canChooseEffort = selectedModel !== null && supportsAkashaDeepThinking(selectedModel)
+    && Boolean(user) && !authLoading && !authError && !modelError
 
   // ── Auto-scroll ───────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -69,6 +73,7 @@ function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
   // ── New conversation ──────────────────────────────────────────────────────────
   function handleNewConversation() {
     clearMessages()
+    if (effortInputRef.current) effortInputRef.current.checked = false
     setInput('')
     textareaRef.current?.focus()
   }
@@ -77,8 +82,10 @@ function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
   async function handleSend() {
     const text = input.trim()
     if (!text || !user || sending || msgsLoading || authLoading || authError || modelError || !selectedModel) return
+    const effort = canChooseEffort && effortInputRef.current?.checked ? 'high' : undefined
+    if (effortInputRef.current) effortInputRef.current.checked = false
     setInput('')
-    await sendMessage(text, selectedModel, fetchConversations, fetchQuota)
+    await sendMessage(text, selectedModel, fetchConversations, fetchQuota, effort)
   }
 
   // ── Key handler ───────────────────────────────────────────────────────────────
@@ -242,6 +249,25 @@ function ChatContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
                 Réessayer la connexion
               </button>
             </div>}
+            {canChooseEffort && (
+              <div className="mb-2">
+                <label className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                  <input
+                    key={JSON.stringify([selectedModel, activeConvId])}
+                    ref={effortInputRef}
+                    type="checkbox"
+                    autoComplete="off"
+                    disabled={sending || msgsLoading}
+                    aria-describedby="chat-effort-hint"
+                    className="accent-[var(--cyan)]"
+                  />
+                  Effort de réflexion élevé pour ce message
+                </label>
+                <p id="chat-effort-hint" className="mt-1 text-xs text-[var(--text-muted)]">
+                  La réflexion et la réponse partagent la même limite de sortie. Une réflexion plus longue peut raccourcir la réponse.
+                </p>
+              </div>
+            )}
             <div className="flex items-end gap-3 rounded-2xl border border-white/[0.06] bg-white/5 px-4 py-3">
               <textarea aria-label="Pose ta question à AKASHA… (Entrée pour envoyer, Maj+Entrée pour nouvelle ligne)"
                 ref={textareaRef}

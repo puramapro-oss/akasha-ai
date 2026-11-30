@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { createServiceClient } from '@/lib/supabase'
 import { streamClaude, getSystemPrompt } from '@/lib/claude'
-import { PLAN_LIMITS, SUPER_ADMIN_EMAIL, DEFAULT_AKASHA_MODEL, isAkashaModelId, canUseAkashaModel } from '@/lib/constants'
+import { PLAN_LIMITS, SUPER_ADMIN_EMAIL, DEFAULT_AKASHA_MODEL, isAkashaModelId, canUseAkashaModel, supportsAkashaDeepThinking } from '@/lib/constants'
 import type { Plan } from '@/types'
 import { z } from 'zod'
 import { ratelimitCreative } from '@/lib/rate-limit'
@@ -31,6 +31,7 @@ const ChatBodySchema = z.object({
   })).min(1),
   conversationId: z.string().optional(),
   model: z.string().optional(),
+  effort: z.literal('high').optional(),
 })
 
 type Service = ReturnType<typeof createServiceClient>
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: CHAT_ERRORS.invalid, details: parsed.error.flatten() }, { status: 400 })
     }
-    const { messages, conversationId, model: requestedModel } = parsed.data
+    const { messages, conversationId, model: requestedModel, effort } = parsed.data
     const akashaModel = requestedModel ?? DEFAULT_AKASHA_MODEL
     if (!isAkashaModelId(akashaModel)) {
       return NextResponse.json({ error: 'Modèle inconnu. Choisis un modèle dans la liste.', code: 'INVALID_MODEL' }, { status: 400 })
@@ -72,6 +73,10 @@ export async function POST(req: NextRequest) {
 
     if (!canUseAkashaModel(akashaModel, plan)) {
       return NextResponse.json({ error: 'Ce modèle est indisponible avec ton accès actuel. Choisis un autre modèle.', code: 'MODEL_UNAVAILABLE' }, { status: 403 })
+    }
+
+    if (effort && (!requestedModel || !supportsAkashaDeepThinking(akashaModel))) {
+      return NextResponse.json({ error: 'Choisis un modèle compatible avec la réflexion approfondie.', code: 'UNSUPPORTED_EFFORT' }, { status: 400 })
     }
 
     if (conversationId && !(await ownsConversation(service, user.id, conversationId))) {
@@ -101,6 +106,8 @@ export async function POST(req: NextRequest) {
     req.signal?.addEventListener('abort', onClientAbort, { once: true })
 
     const encoder = new TextEncoder()
+    let submittedThinking = false
+    let thinkingOutputLimit = false
     let fullResponse = ''
     let closed = false
 
@@ -113,7 +120,11 @@ export async function POST(req: NextRequest) {
         }
         try {
           if (currentConvId) send({ conversationId: currentConvId })
-          for await (const chunk of streamClaude(messages, plan, getSystemPrompt(), akashaModel, upstream.signal)) {
+          const thinking = effort ? { effort, onStatus(status: 'submitted' | 'rejected' | 'max_tokens') {
+            if (status === 'max_tokens') thinkingOutputLimit = true
+            else submittedThinking = status === 'submitted'
+          } } : undefined
+          for await (const chunk of streamClaude(messages, plan, getSystemPrompt(), akashaModel, upstream.signal, thinking)) {
             fullResponse += chunk
             send({ text: chunk })
           }
@@ -126,8 +137,10 @@ export async function POST(req: NextRequest) {
 
         if (outcome === 'timeout') send({ error: CHAT_ERRORS.timeout, code: 'timeout' })
         else if (outcome === 'failed') send({ error: CHAT_ERRORS.upstream, code: 'upstream' })
+        else if (thinkingOutputLimit) send({ error: 'La réflexion et la réponse ont atteint la limite de sortie de ta formule.', code: 'output_limit' })
+        else if (effort && !fullResponse) send({ error: CHAT_ERRORS.upstream, code: 'empty_response' })
 
-        if (fullResponse.length === 0 && quota) {
+        if (fullResponse.length === 0 && quota && !submittedThinking) {
           await writeUsage(service, user.id, today, quota.used, true)
         } else if (currentConvId && fullResponse) {
           const { error } = await service.from('messages').insert({

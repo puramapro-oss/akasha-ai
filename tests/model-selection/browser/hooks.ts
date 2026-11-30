@@ -12,7 +12,10 @@ export function useConversations() {
   return { conversations: [] as Conversation[], loading: false, fetchConversations: noop }
 }
 export function useQuota() {
-  return { quota: null, fetchQuota: noop }
+  return { quota: null, fetchQuota: async () => {
+    const count = Number(sessionStorage.getItem('fixture-quota-refreshes') ?? 0)
+    sessionStorage.setItem('fixture-quota-refreshes', String(count + 1))
+  } }
 }
 export function useVoiceInput() {
   return { listening: false, toggleVoice: noop }

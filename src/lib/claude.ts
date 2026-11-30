@@ -1,7 +1,7 @@
 import 'server-only'
 import { smarana } from '@purama/smarana'
 import type { Plan } from '@/types'
-import { AI_MODELS, canUseAkashaModel, type AkashaModelId } from '@/lib/constants'
+import { AI_MODELS, canUseAkashaModel, supportsAkashaDeepThinking, type AkashaModelId } from '@/lib/constants'
 
 export type ClaudeTier = 'fast' | 'main' | 'pro'
 
@@ -96,18 +96,48 @@ export async function* streamClaude(
   plan: Plan = 'free',
   systemPrompt?: string,
   akashaModel?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  thinking?: {
+    effort: 'high'
+    onStatus?: (status: 'submitted' | 'rejected' | 'max_tokens') => void
+  },
 ): AsyncGenerator<string> {
-  const model = resolveModel(akashaModel, plan)
-  const stream = getAnthropic().messages.stream({
+  const alias = akashaModel ?? MODEL_MAP[plan]
+  const model = resolveModel(alias, plan)
+  if (thinking && (!akashaModel || thinking.effort !== 'high' || !supportsAkashaDeepThinking(akashaModel))) {
+    throw new Error('Cet effort de réflexion est indisponible pour le modèle choisi.')
+  }
+  if (thinking) signal?.throwIfAborted()
+  const client = getAnthropic()
+  const stream = client.messages.stream({
     model,
     max_tokens: TOKEN_LIMITS[plan],
     system: `${systemPrompt ?? getSystemPrompt()}\nModèle appelé pour cette réponse : ${model} (Anthropic).`,
     messages,
-  }, { signal })
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      yield event.delta.text
+    ...(thinking && {
+      thinking: { type: 'adaptive' as const, display: 'omitted' as const },
+      output_config: { effort: thinking.effort },
+    }),
+  }, { signal, ...(thinking && { maxRetries: 0 }) })
+  thinking?.onStatus?.('submitted')
+  let receivedEvent = false
+  try {
+    for await (const event of stream) {
+      receivedEvent = true
+      if (event.type === 'message_delta' && event.delta.stop_reason === 'max_tokens') {
+        thinking?.onStatus?.('max_tokens')
+      }
+      if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+        yield event.delta.text
+      }
     }
+  } catch (error) {
+    // Definitive HTTP refusals before any stream event cannot have generated a turn.
+    // After any other submitted failure, the upstream usage is unknown.
+    if (thinking && !receivedEvent && typeof Anthropic.APIError === 'function'
+      && error instanceof Anthropic.APIError && [400, 401, 403, 404, 413, 422, 429].includes(error.status ?? 0)) {
+      thinking.onStatus?.('rejected')
+    }
+    throw error
   }
 }

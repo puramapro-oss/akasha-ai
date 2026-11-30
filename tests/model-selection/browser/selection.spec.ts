@@ -133,3 +133,68 @@ test('a disconnected identity cannot submit a paid request', async ({ page }) =>
   await expect(page.getByTestId('chat-send')).toBeDisabled()
   expect(calls).toBe(0)
 })
+
+test('high effort is an explicit choice for one message only', async ({ page }) => {
+  await setPlan(page, 'complete')
+  const payloads: Array<{ model: string; effort?: string }> = []
+  await page.route('**/api/chat', async route => {
+    payloads.push(route.request().postDataJSON())
+    await route.fulfill({ contentType: 'text/event-stream', body: 'data: {"text":"Réponse simulée"}\n\ndata: [DONE]\n\n' })
+  })
+  await page.goto('/dashboard/chat?model=akasha-sonnet')
+  const effort = page.getByRole('checkbox', { name: /Effort de réflexion élevé/ })
+  await expect(effort).not.toBeChecked()
+  await expect(effort).toHaveAccessibleDescription(/limite de sortie/)
+  await effort.check()
+  expect(payloads).toHaveLength(0)
+  await page.getByTestId('chat-input').fill('Avec réflexion')
+  await page.getByTestId('chat-input').press('Enter')
+  await expect(page.getByText('Réponse simulée')).toBeVisible()
+  expect(payloads[0]).toMatchObject({ model: 'akasha-sonnet', effort: 'high' })
+  await expect(effort).not.toBeChecked()
+  await page.getByTestId('chat-input').fill('Message suivant')
+  await page.getByTestId('chat-send').click()
+  await expect.poll(() => payloads.length).toBe(2)
+  expect(payloads[1]).not.toHaveProperty('effort')
+})
+
+test('high effort clears on a new chat, model change and account change', async ({ page }) => {
+  await setPlan(page, 'complete')
+  await page.goto('/dashboard/chat?model=akasha-sonnet')
+  const effort = page.getByRole('checkbox', { name: /Effort de réflexion élevé/ })
+  await effort.check()
+  await page.getByTestId('new-conversation').click()
+  await expect(effort).not.toBeChecked()
+  await effort.check()
+  await page.getByTestId('model-selector').click()
+  await page.getByRole('button', { name: /Claude Haiku/ }).click()
+  await expect(effort).toHaveCount(0)
+  await page.getByTestId('model-selector').click()
+  await page.getByRole('button', { name: /Claude Opus/ }).click()
+  await expect(effort).not.toBeChecked()
+  await effort.check()
+  await page.evaluate(() => {
+    sessionStorage.setItem('fixture-user', 'another-account')
+    history.replaceState(null, '', '/dashboard/chat?model=akasha-opus&changed=1')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await expect(effort).not.toBeChecked()
+})
+
+test('high effort output limit preserves partial text and shows the error', async ({ page }) => {
+  await setPlan(page, 'complete')
+  await page.route('**/api/chat', route => route.fulfill({
+    contentType: 'text/event-stream',
+    body: 'data: {"text":"Début de réponse"}\n\ndata: {"error":"Limite de sortie atteinte.","code":"output_limit"}\n\ndata: [DONE]\n\n',
+  }))
+  await page.goto('/dashboard/chat?model=akasha-opus')
+  const effort = page.getByRole('checkbox', { name: /Effort de réflexion élevé/ })
+  await effort.check()
+  await page.getByTestId('chat-input').fill('Analyse ce cas')
+  await page.getByTestId('chat-send').click()
+  await expect(page.getByText('Début de réponse')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveText('Limite de sortie atteinte.')
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fixture-quota-refreshes'))).toBe('1')
+  await expect(effort).not.toBeChecked()
+  await expect(page.getByTestId('chat-input')).toBeEnabled()
+})

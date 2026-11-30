@@ -73,9 +73,9 @@ export const PUBLIC_ROUTES = [
 
 // Keep public aliases stable for existing conversations and links.
 export const AI_MODELS = [
-  { id: 'akasha-sonnet', name: 'Claude Sonnet 4.6', provider: 'Anthropic', apiModel: 'claude-sonnet-4-6', badge: 'LIVE', color: '#00d4ff', description: 'Modèle polyvalent pour le travail quotidien' },
-  { id: 'akasha-opus', name: 'Claude Opus 4.7', provider: 'Anthropic', apiModel: 'claude-opus-4-7', badge: 'PRO', color: '#a855f7', description: 'Analyse de tâches complexes' },
-  { id: 'akasha-haiku', name: 'Claude Haiku 4.5', provider: 'Anthropic', apiModel: 'claude-haiku-4-5-20251001', badge: 'FAST', color: '#10b981', description: 'Échanges courts et tâches simples' },
+  { id: 'akasha-sonnet', name: 'Claude Sonnet 4.6', provider: 'Anthropic', apiModel: 'claude-sonnet-4-6', adaptiveThinking: true, badge: 'LIVE', color: '#00d4ff', description: 'Modèle polyvalent pour le travail quotidien' },
+  { id: 'akasha-opus', name: 'Claude Opus 4.7', provider: 'Anthropic', apiModel: 'claude-opus-4-7', adaptiveThinking: true, badge: 'PRO', color: '#a855f7', description: 'Analyse de tâches complexes' },
+  { id: 'akasha-haiku', name: 'Claude Haiku 4.5', provider: 'Anthropic', apiModel: 'claude-haiku-4-5-20251001', adaptiveThinking: false, badge: 'FAST', color: '#10b981', description: 'Échanges courts et tâches simples' },
 ] as const
 
 export type AkashaModelId = typeof AI_MODELS[number]['id']
@@ -83,6 +83,10 @@ export const DEFAULT_AKASHA_MODEL: AkashaModelId = 'akasha-sonnet'
 
 export function isAkashaModelId(value: unknown): value is AkashaModelId {
   return typeof value === 'string' && AI_MODELS.some(model => model.id === value)
+}
+
+export function supportsAkashaDeepThinking(model: string): boolean {
+  return AI_MODELS.some(entry => entry.id === model && entry.adaptiveThinking)
 }
 
 /** Keep the existing Opus entitlement; an unavailable model is never substituted. */
